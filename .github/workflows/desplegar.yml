@@ -1,0 +1,123 @@
+# Plan, aprobación de una persona y aplicar exactamente el plan aprobado.
+name: Desplegar
+on:
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: Qué hacer con la plataforma
+        type: choice
+        options: [crear, destruir]
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azure
+  cancel-in-progress: false
+
+env:
+  ARM_USE_OIDC: "true"
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  CUENTA: ${{ secrets.TF_CUENTA_ESTADO }}
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_VAR_grupo: ${{ secrets.TF_GRUPO }}
+  TF_VAR_correo_avisos: ${{ secrets.CORREO_AVISOS }}
+  PLAN: ${{ github.run_id }}.tfplan # sin el número de intento: reintentar solo «aplicar» debe encontrarlo
+
+jobs:
+  comprobar: # solo se despliega desde main y con las comprobaciones en verde
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/comprobar.yml
+
+  imagen: # construye la imagen y la publica en GitHub Container Registry
+    needs: comprobar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      huella: ${{ steps.construir.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: construir
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: app
+          target: final
+          push: true
+          tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
+
+  plan: # calcula los cambios, sin poder aplicarlos
+    needs: imagen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID_PLAN }}
+      TF_VAR_imagen: ghcr.io/${{ github.repository }}@${{ needs.imagen.outputs.huella }}
+      ACCION: ${{ inputs.accion }}
+    outputs:
+      huella: ${{ steps.plan.outputs.huella }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: { terraform_version: 1.17.3, terraform_wrapper: false }
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_PLAN }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - id: plan
+        working-directory: infra/plataforma
+        run: |
+          terraform init -backend-config="storage_account_name=$CUENTA"
+          opciones=(-lock=false -out="$RUNNER_TEMP/$PLAN") # solo lee: no puede bloquear el estado
+          if [ "$ACCION" = destruir ]; then opciones+=(-destroy); fi
+          terraform plan "${opciones[@]}"
+          echo "huella=$(sha256sum "$RUNNER_TEMP/$PLAN" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          # A Azure y no como artefacto: los de un repositorio público los descarga cualquiera.
+          az storage blob upload --auth-mode login --account-name "$CUENTA" \
+            --container-name planes --name "$PLAN" --file "$RUNNER_TEMP/$PLAN" --overwrite --output none
+
+  aplicar: # tras la aprobación, aplica exactamente ese plan
+    needs: plan
+    environment: azure # aquí espera la aprobación
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID_APLICAR }}
+      HUELLA: ${{ needs.plan.outputs.huella }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: { terraform_version: 1.17.3, terraform_wrapper: false }
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_APLICAR }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - working-directory: infra/plataforma
+        run: |
+          az storage blob download --auth-mode login --account-name "$CUENTA" \
+            --container-name planes --name "$PLAN" --file "$RUNNER_TEMP/$PLAN" --output none
+          echo "$HUELLA  $RUNNER_TEMP/$PLAN" | sha256sum --check # es el plan que se aprobó
+          terraform init -backend-config="storage_account_name=$CUENTA"
+          terraform apply "$RUNNER_TEMP/$PLAN"

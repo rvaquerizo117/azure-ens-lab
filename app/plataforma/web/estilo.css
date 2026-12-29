@@ -1,0 +1,31 @@
+:root { color-scheme: light dark; --fondo: #fbfbf9; --texto: #1c2126; --suave: #5b6570; --linea: #dcdfe2; --acento: #0b5c8a; --aviso: #fff1d6; }
+@media (prefers-color-scheme: dark) { :root { --fondo: #15191d; --texto: #e8eaec; --suave: #a3adb7; --linea: #343b42; --acento: #7cc0ea; --aviso: #4a3510; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 68rem; margin: 0 auto; padding: 2rem 1rem; }
+h1 { font-size: 1.75rem; line-height: 1.2; margin: 0 0 .5rem; }
+a { color: var(--acento); }
+small { display: block; color: var(--suave); }
+.nota, caption, footer { color: var(--suave); }
+.aviso { background: var(--aviso); padding: .75rem 1rem; border-radius: .375rem; }
+dl { display: flex; flex-wrap: wrap; gap: 1rem 3rem; margin: 1.5rem 0; }
+dt { color: var(--suave); }
+dd { margin: 0; font-size: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tabla { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+caption { text-align: left; padding-bottom: .5rem; }
+th, td { text-align: left; vertical-align: top; padding: .625rem .75rem .625rem 0; border-bottom: 1px solid var(--linea); }
+td:first-child { min-width: 18rem; overflow-wrap: anywhere; }
+td:nth-child(n+2) { white-space: nowrap; }
+.numero { text-align: right; font-variant-numeric: tabular-nums; }
+.marca { border: 1px solid var(--acento); color: var(--acento); border-radius: 1rem; padding: 0 .5rem; font-size: .8125rem; white-space: nowrap; }
+footer { margin-top: 2rem; font-size: .875rem; }
+/* En pantallas estrechas cada licitación es un bloque: así no hay que desplazarse de lado. */
+@media (max-width: 44rem) {
+  table, caption, tbody, tr, td { display: block; }
+  thead { position: absolute; clip-path: inset(50%); }
+  tr { padding: .75rem 0; border-bottom: 1px solid var(--linea); }
+  td, td:first-child { padding: 0; border: 0; min-width: 0; }
+  td[data-nombre] { display: flex; justify-content: space-between; gap: 1rem; padding-top: .25rem; }
+  td[data-nombre]::before { content: attr(data-nombre); color: var(--suave); }
+}

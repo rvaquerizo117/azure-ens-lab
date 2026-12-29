@@ -1,0 +1,67 @@
+# Decisiones
+
+Cada una dice qué se eligió, por qué y qué se pierde.
+
+## Archivos y DuckDB en lugar de una base de datos
+
+Los datos son unas miles de filas que cambian una vez al día. DuckDB los procesa dentro de la propia tarea y el resultado se guarda en archivos. Así no hay un servidor encendido que pagar, actualizar y proteger. A cambio, no admite muchas escrituras a la vez y cada carga rehace todo; con años de datos habría que procesar solo lo nuevo.
+
+## Container Apps en lugar de App Service o Kubernetes
+
+La carga es una tarea programada y el panel recibe pocas visitas. Container Apps cobra por uso y baja a cero, y ejecuta la misma imagen que en local. A cambio, la primera visita tras un rato espera unos segundos.
+
+## GitHub Container Registry en lugar de Azure Container Registry
+
+El código es público y la imagen no contiene secretos, así que un registro privado solo añadiría coste. La imagen se despliega por su huella, de modo que nadie puede cambiarla por otra con el mismo nombre.
+
+## Dos bloques de Terraform
+
+`bootstrap` contiene lo que debe sobrevivir: estado, presupuesto e identidades. `plataforma` se crea y se destruye entera. Así, destruir el laboratorio no borra el aviso de gasto ni los permisos para volver a crearlo.
+
+## Tres capas con distinto dueño
+
+| Capa | Contiene | Carga | Panel |
+|---|---|---|---|
+| `bruto` | Los expedientes, con nombre y DNI inventados donde el ganador puede ser una persona. Es lo que intenta leer el ataque 1. Se borra a los 21 días y Azure guarda lo borrado 7 más | Escribe | Sin acceso |
+| `limpio` | Solo los campos necesarios, sin contactos. El título y el organismo pasan por un filtro de datos personales | Escribe | Sin acceso |
+| `listo` | Lo que se publica | Escribe | Lee |
+
+Si alguien tomara el control del panel, solo vería lo que ya es público.
+
+## Personas inventadas en lugar de reales
+
+La fuente publica el nombre y el DNI de los autónomos que ganan un contrato, y contactos de los organismos. El laboratorio necesita un dato que proteger, pero no que sea de alguien. Por eso el archivo original no se guarda en ningún sitio: se lee en memoria y a `bruto` solo pasan los campos necesarios. Donde el ganador puede ser una persona, [extraer.py](../app/plataforma/extraer.py) pone un nombre y un DNI inventados.
+
+- **La prueba es la misma.** Azure permite o rechaza una lectura sin mirar qué contiene el archivo.
+- **El DNI no vale.** Sale del identificador de la licitación, no de la persona, y lleva a propósito una letra que no le corresponde.
+- **No se usan alias.** Un código o un hash del DNI sigue siendo un dato personal, porque permite volver a la persona.
+
+A cambio, no se puede repetir una carga antigua desde `bruto`: hay que volver a descargarla. Tampoco equivale a anonimizar: el enlace de cada licitación lleva a la fuente, que sí publica al ganador.
+
+## Un filtro de datos personales con reglas fijas
+
+El título de una licitación lo escribe cada organismo y podría incluir un DNI, un teléfono o un nombre. Que la fuente ya lo publique no justifica volver a difundirlo. Por eso, antes de guardar el título y el nombre del organismo, [privacidad.py](../app/plataforma/privacidad.py) sustituye por «[dato retirado]»:
+
+- los DNI y NIE cuya letra corresponde al número;
+- los correos y los teléfonos españoles;
+- en el título, el nombre del ganador si su NIF no es claramente de una entidad, porque podría ser una persona.
+
+Antes de publicar, una prueba busca otra vez DNI y NIE, que son los datos más delicados. Si encuentra uno, no se publica nada. El número de expediente no se guarda, porque la web no lo usa y a veces tiene la misma forma que un DNI.
+
+Se eligieron reglas fijas porque el mismo texto da siempre el mismo resultado y cada regla se puede probar. Un modelo que reconozca nombres encontraría más, pero también se equivocaría, y añadiría una dependencia grande. Sustituir el DNI por un hash no sirve: hay tan pocos números posibles que se pueden probar todos.
+
+A cambio, el filtro no reconoce el nombre de alguien que no sea el ganador. Reduce el riesgo, pero no equivale a anonimizar los datos. Ese nombre podría quedar en los tres contenedores.
+
+## Un hueco es un error
+
+La fuente parte los datos en páginas enlazadas. Si la carga no llega a enlazar con la anterior, faltan licitaciones. En ese caso publica lo que tiene, pero termina con error y no da el día por cargado, así que la siguiente vuelve a intentarlo.
+
+## La alerta vigila la ausencia
+
+Avisa si no hay una carga completa en 26 horas. Una alerta sobre errores no diría nada si la tarea ni siquiera llegara a empezar.
+
+La consulta cuenta las cargas y devuelve una fila solo si no hay ninguna. Si contara Azure Monitor, lo haría por los tramos de 24 horas de la regla, y se mezclarían dos plazos.
+
+## El plan no se publica como artefacto
+
+En un repositorio público, cualquiera con cuenta de GitHub puede descargar los artefactos. El archivo del plan se guarda en Azure, donde se borra a los siete días, aproximadamente, y se puede recuperar durante unos 30 más. Por GitHub solo pasa su huella. El nombre es el mismo en todos los intentos de una ejecución, para poder reintentar solo la aplicación con el plan aprobado. El resumen que se lee para aprobar sí aparece en los registros, que son públicos.

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Licitaciones públicas de tecnología</title>
+  <link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<main>
+  <h1>Licitaciones públicas de tecnología</h1>
+{% if panel is none %}
+  <p class="aviso">Todavía no hay datos. Falta la primera carga.</p>
+{% else %}
+  {% if atrasado %}
+  <p class="aviso">Falta una carga: estos datos pueden estar atrasados.</p>
+  {% endif %}
+  <p class="nota">
+    {% if cargado %}Última carga completa: {{ cargado.strftime("%d/%m/%Y %H:%M") }} UTC.{% else %}Ninguna carga completa.{% endif %}
+    De {{ panel.resumen.total }} licitaciones cargadas, {{ panel.resumen.tecnologia }} son de tecnología.
+  </p>
+  <dl>
+    <div><dt>En plazo</dt><dd>{{ panel.resumen.en_plazo }}</dd></div>
+    <div><dt>Importe en plazo, sin IVA</dt><dd>{{ panel.resumen.importe_en_plazo | euros }}</dd></div>
+    <div><dt>De ciberseguridad</dt><dd>{{ panel.resumen.ciberseguridad }}</dd></div>
+  </dl>
+  <div class="tabla">
+  <table>
+    <caption>Primero las de ciberseguridad; después, las más recientes. Máximo 200.</caption>
+    <thead><tr><th scope="col">Licitación</th><th scope="col">Estado</th><th scope="col">Fin de plazo</th><th scope="col" class="numero">Importe sin IVA</th></tr></thead>
+    <tbody>
+    {% for l in panel.licitaciones %}
+      <tr>
+        <td>
+          {% if l.enlace %}<a href="{{ l.enlace }}" rel="noopener noreferrer">{{ l.titulo }}</a>{% else %}{{ l.titulo }}{% endif %}
+          {% if l.ciberseguridad %}<span class="marca">Ciberseguridad</span>{% endif %}
+          <small>{{ l.organo }}{% if l.lugar %} · {{ l.lugar }}{% endif %}</small>
+          {% for empresa, importe in l.adjudicaciones | adjudicatarios %}<small>Adjudicada a: {{ empresa }}{% if importe %} ({{ importe | euros }}){% endif %}</small>{% endfor %}
+        </td>
+        <td data-nombre="Estado">{{ l.estado_texto }}</td>
+        <td data-nombre="Fin de plazo">{{ l.fecha_limite or "—" }}</td>
+        <td data-nombre="Importe sin IVA" class="numero">{{ l.importe | euros }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+{% endif %}
+  <footer>
+    Fuente: Plataforma de Contratación del Sector Público, Ministerio de Hacienda. Los datos se han
+    filtrado y resumido; los adjudicatarios que pueden ser personas físicas no se publican.
+  </footer>
+</main>
+</body>
+</html>

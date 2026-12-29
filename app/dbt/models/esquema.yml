@@ -1,0 +1,17 @@
+models:
+  - name: licitaciones
+    description: Todas las licitaciones cargadas, en su versión más reciente.
+    columns:
+      - name: id
+        data_tests: [not_null, unique]
+      - name: actualizado
+        data_tests: [not_null]
+  - name: resumen
+    description: Los totales que encabezan el panel, en una sola fila.
+  - name: licitaciones_tecnologia
+    description: Solo tecnología, con la marca de ciberseguridad.
+    columns:
+      - name: id
+        data_tests: [not_null, unique]
+      - name: titulo
+        data_tests: [not_null]

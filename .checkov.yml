@@ -1,0 +1,14 @@
+quiet: true
+compact: true
+framework: [terraform, dockerfile, github_actions]
+skip-check:
+  # Pendiente: el registro de lecturas entra en v0.2.0; cerrar la red está por decidir
+  - CKV_AZURE_59 # almacén accesible desde internet, aunque solo con identidad
+  - CKV2_AZURE_33 # sin private endpoint
+  - CKV2_AZURE_21 # sin registro de lecturas de blobs
+  # Aceptado
+  - CKV_AZURE_33 # registro del servicio de colas: no se usan colas
+  - CKV_AZURE_206 # réplica local: los datos se pueden volver a descargar
+  - CKV2_AZURE_1 # clave de cifrado propia: con datos públicos basta la que gestiona Azure
+  - CKV_DOCKER_2 # la misma imagen sirve para una tarea y para el panel; cada entorno define su sonda
+  - CKV_GHA_7 # la única entrada es una lista cerrada: crear o destruir

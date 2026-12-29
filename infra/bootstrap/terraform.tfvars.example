@@ -1,0 +1,6 @@
+suscripcion       = "00000000-0000-0000-0000-000000000000"
+repositorio       = "usuario/azure-ens-lab"
+propietario_id    = "1111111"
+repositorio_id    = "222222222"
+correo_avisos     = "avisos@example.org"
+presupuesto_desde = "2027-01-01T00:00:00Z" # el día 1 del mes en curso

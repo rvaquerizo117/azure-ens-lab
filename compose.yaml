@@ -1,0 +1,56 @@
+name: azure-ens-lab
+
+x-app: &app
+  image: azure-ens-lab:local
+  build: { context: app, target: final }
+  environment: &entorno
+    # Clave pública y documentada del emulador Azurite. No abre nada fuera de este compose.
+    ALMACEN_CONEXION: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://almacen:10000/devstoreaccount1;
+    MAX_PAGINAS: ${MAX_PAGINAS:-2}
+    HORAS_MAXIMAS: ${HORAS_MAXIMAS:-26}
+  read_only: true
+  tmpfs: ["/tmp:mode=1777"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  depends_on:
+    almacen: { condition: service_healthy }
+
+services:
+  almacen: # sustituye a Azure Storage en local
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec
+    command: azurite-blob --blobHost 0.0.0.0 --location /data --skipApiVersionCheck --silent --disableTelemetry
+    volumes: ["datos:/data"]
+    networks: [interna]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(10000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  panel: # la web, de solo lectura
+    <<: *app
+    command: panel
+    ports: ["${DIRECCION_PANEL:-127.0.0.1}:${PUERTO_PANEL:-8090}:8080"]
+    networks: [interna, salida]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/salud', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  carga: # tarea puntual: docker compose run --rm carga
+    <<: *app
+    command: cargar
+    profiles: [tareas]
+    networks: [interna, salida]
+    mem_limit: 1g
+    healthcheck: { disable: true } # termina sola; su resultado es el código de salida
+
+volumes:
+  datos:
+
+networks:
+  interna: { internal: true } # el almacén no tiene salida a internet
+  salida:

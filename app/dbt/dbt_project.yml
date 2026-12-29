@@ -1,0 +1,14 @@
+name: licitaciones
+version: "1.0"
+profile: licitaciones
+model-paths: [models]
+macro-paths: [macros]
+test-paths: [tests]
+flags:
+  send_anonymous_usage_stats: false
+models:
+  licitaciones:
+    preparacion:
+      +materialized: view
+    listo:
+      +materialized: table

@@ -1,0 +1,16 @@
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+ignore = ["S104"] # el panel escucha en todas las interfaces dentro de su contenedor
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+"plataforma/carga.py" = ["S603", "S607", "S608"] # órdenes y rutas propias, no entrada externa
+"plataforma/fuente.py" = ["S310"] # comprobar_url ya limita protocolo y servidor
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

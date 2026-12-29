@@ -1,0 +1,8 @@
+azure-identity
+azure-storage-blob
+dbt-core
+dbt-duckdb
+defusedxml
+duckdb
+jinja2
+waitress

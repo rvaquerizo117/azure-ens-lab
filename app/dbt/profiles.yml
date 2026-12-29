@@ -1,0 +1,7 @@
+licitaciones:
+  target: trabajo
+  outputs:
+    trabajo:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_RUTA') }}"
+      threads: 2

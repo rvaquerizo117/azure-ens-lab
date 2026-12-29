@@ -1,0 +1,28 @@
+# Comprueba la rama, el título y el issue de cada pull request. El título acaba siendo el commit de main.
+name: Nombres
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  nombres: # rama, título y issue con la forma acordada
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env: # los textos los escribe quien abre el pull request: van como variables, nunca dentro de la orden
+          LC_ALL: C.UTF-8
+          RAMA: ${{ github.head_ref }}
+          TITULO: ${{ github.event.pull_request.title }}
+          CUERPO: ${{ github.event.pull_request.body }}
+        run: |
+          tipos='(feat|fix|docs|test|ci|refactor|chore|revert)'
+          ambitos='(app|datos|bootstrap|plataforma|flujos|ataques|repo)'
+          mal=0
+          falla() { echo "::error::$1"; mal=1; }
+          [[ $RAMA =~ ^$tipos/[1-9][0-9]*(-[a-z0-9]+){1,5}$ ]] || falla "La rama debe ser tipo/número-descripción, con cinco palabras como mucho: fix/3-identidad-github"
+          [[ $TITULO =~ ^$tipos\($ambitos\):\ [a-záéíóúñ].*[^.\ ]$ ]] || falla "El título debe ser tipo(ámbito): qué hace, en minúscula y sin punto final"
+          (( ${#TITULO} <= 65 )) || falla "El título tiene ${#TITULO} caracteres, y el máximo es 65"
+          [[ $CUERPO =~ (^|[[:space:]])Closes\ #[1-9][0-9]* ]] || falla "El texto debe decir qué issue cierra: Closes #3"
+          exit $mal
