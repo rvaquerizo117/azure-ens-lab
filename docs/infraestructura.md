@@ -26,40 +26,60 @@ Los datos quedan en el volumen `datos` hasta que se borra. El puerto y otros aju
 
 ## En Azure
 
-Nada de este apartado está desplegado todavía: es lo que creará Terraform. Todo va en la región West Europe. Son dos grupos de recursos para poder destruir la plataforma sin perder el estado de Terraform, los avisos de gasto ni las identidades que permiten volver a crearla.
+Nada de este apartado está desplegado todavía: es lo que creará Terraform. Todo va en la región West Europe, en tres grupos de recursos:
+
+- La plataforma tiene el suyo para poder destruirla sin perder el resto.
+- Los datos tienen otro porque GitHub, que despliega la plataforma, no debe tener ningún rol donde se guardan.
+- El tercero conserva lo que permite volver a crear la plataforma: el estado de Terraform y las identidades.
 
 ```mermaid
 flowchart LR
   F[Plataforma de Contratación] --> J
   subgraph P[rg-licitaciones: su contenido se puede destruir]
-    J[job-carga] --> S[(Storage Account<br>bruto, limpio, listo)]
-    S --> W[app-panel]
+    J[job-carga]
+    W[app-panel]
     J -.registros.-> L[Log Analytics] -.-> A[Alerta]
   end
+  subgraph D[rg-licitaciones-datos: permanece]
+    S1[(Cuenta privada<br>bruto, limpio)]
+    S2[(Cuenta publicada<br>listo)]
+  end
+  J --> S1
+  J --> S2
+  S2 --> W
   W --> V[Visitantes, por HTTPS]
   A -.-> C[Correo]
   subgraph B[rg-licitaciones-base: permanece]
     E[(Storage Account<br>estado de Terraform y planes)]
     I[Identidades de GitHub]
+    K[Identidades de los programas]
   end
   I -->|despliegan| P
+  K -.->|las usan los programas| P
 ```
 
 ### `rg-licitaciones`: la plataforma
 
-La despliega GitHub Actions desde [infra/plataforma/](../infra/plataforma). Se pueden destruir todos sus recursos, incluidos los datos descargados; el grupo vacío permanece.
+La despliega GitHub Actions desde [infra/plataforma/](../infra/plataforma). Se pueden destruir todos sus recursos. El grupo vacío y los datos descargados permanecen.
 
 | Recurso | Para qué sirve | Archivo |
 |---|---|---|
 | Entorno de Container Apps `cae-licitaciones` | Ejecuta los dos programas | [app.tf](../infra/plataforma/app.tf) |
 | Container Apps Job `job-carga` | Descarga las licitaciones cada día a las 04:00 UTC | [app.tf](../infra/plataforma/app.tf) |
 | Container App `app-panel` | La web pública, solo por HTTPS. Sin visitas se apaga y no cuesta | [app.tf](../infra/plataforma/app.tf) |
-| Storage Account `stlicita…` | Guarda los datos en tres contenedores: `bruto`, los expedientes, con [personas inventadas](decisiones.md#personas-inventadas-en-lugar-de-reales); `limpio`, solo los campos necesarios, tras pasar por un [filtro de datos personales](decisiones.md#un-filtro-de-datos-personales-con-reglas-fijas); y `listo`, lo que publica la web. Los dos últimos no caducan | [almacen.tf](../infra/plataforma/almacen.tf) |
-| Regla de borrado | Borra lo que hay en `bruto` a los 21 días. Se puede recuperar 7 más | [almacen.tf](../infra/plataforma/almacen.tf) |
-| Dos identidades administradas, `id-licitaciones-carga` e `id-licitaciones-panel` | Una para cada programa | [main.tf](../infra/plataforma/main.tf) |
 | Log Analytics `log-licitaciones` | Guarda 30 días los mensajes de los programas, con un tope diario de 0,15 GB | [avisos.tf](../infra/plataforma/avisos.tf) |
 | Grupo de acciones `ag-licitaciones` | A quién avisa la alerta | [avisos.tf](../infra/plataforma/avisos.tf) |
 | Alerta `alerta-falta-carga` | Envía un correo si no hay una descarga completa en 26 horas | [avisos.tf](../infra/plataforma/avisos.tf) |
+
+### `rg-licitaciones-datos`: los datos
+
+Se crea a mano desde [infra/bootstrap/almacen.tf](../infra/bootstrap/almacen.tf). GitHub no tiene ningún rol en este grupo. Recibe las direcciones de las dos cuentas y las identidades de los programas; qué puede hacer con ellas está en [Quién puede hacer qué](#quién-puede-hacer-qué).
+
+| Recurso | Para qué sirve |
+|---|---|
+| Storage Account `stlicitaprivada…` | Guarda dos contenedores: `bruto`, los expedientes, con [personas inventadas](decisiones.md#personas-inventadas-en-lugar-de-reales); y `limpio`, solo los campos necesarios, tras pasar por un [filtro de datos personales](decisiones.md#un-filtro-de-datos-personales-con-reglas-fijas). `limpio` no caduca |
+| Storage Account `stlicitapublicada…` | Guarda `listo`, lo que publica la web. No caduca |
+| Regla de borrado | Borra lo que hay en `bruto` a los 21 días. Se puede recuperar 7 más |
 
 ### `rg-licitaciones-base`: lo que permanece
 
@@ -69,7 +89,8 @@ Se crea una vez, a mano, desde [infra/bootstrap/](../infra/bootstrap). Existe an
 |---|---|
 | Storage Account `sttfestado…` | Guarda el estado de Terraform y los planes que se aprueban antes de cada despliegue. Los planes se borran a los 7 días y se pueden recuperar 30 más |
 | Dos identidades administradas, `id-github-plan` e `id-github-aplicar` | GitHub entra en Azure con ellas, sin guardar ninguna clave |
-| Dos presupuestos de 5 € al mes, `presupuesto-base` y `presupuesto-plataforma` | Uno por grupo de recursos. Envían un correo, pero no detienen nada |
+| Dos identidades administradas, `id-licitaciones-carga` e `id-licitaciones-panel` | Una para cada programa. Están aquí, y no con la plataforma, para que el despliegue no pueda añadirles una credencial |
+| Dos presupuestos de 5 € al mes, `presupuesto-base` y `presupuesto-plataforma` | Uno para este grupo y otro para la plataforma. Envían un correo, pero no detienen nada. El grupo de los datos no tiene |
 
 El grupo `rg-licitaciones` y su presupuesto también se crean aquí, así que permanecen aunque se destruya la plataforma.
 
@@ -79,12 +100,12 @@ El grupo `rg-licitaciones` y su presupuesto también se crean aquí, así que pe
 |---|---|
 | `carga` | Leer y escribir en `bruto`, `limpio` y `listo` |
 | `panel` | Leer `listo` |
-| GitHub, `plan` | Leer la plataforma y el estado, consultar las claves de los servicios, que Terraform necesita para comparar, y guardar el plan. Las del Storage Account están desactivadas; la de Log Analytics sí sirve para enviarle registros. Esas consultas están en un rol propio, `Comparador de Terraform (licitaciones)` |
-| GitHub, `aplicar` | Cambiar los recursos de `rg-licitaciones` y asignar o quitar solo dos roles, de lectura y de escritura de datos. Exige que una persona lo apruebe en GitHub |
+| GitHub, `plan` | Leer la plataforma y el estado, consultar las claves de los servicios, que Terraform necesita para comparar, y guardar el plan. La de claves de Storage sobra, porque en este grupo ya no hay cuentas; la de Log Analytics sí sirve para enviarle registros. Esas consultas están en un rol propio, `Comparador de Terraform (licitaciones)` |
+| GitHub, `aplicar` | Cambiar los recursos de `rg-licitaciones` y asignar o quitar solo dos roles, de lectura y de escritura de datos. También puede poner las identidades `carga` y `panel` en un programa, con el rol Managed Identity Operator. Exige que una persona lo apruebe en GitHub |
 
-Con ese permiso, `aplicar` no puede hacerse propietaria, pero sí podría darse acceso a los datos, incluido `bruto`. Lo que lo frena es la aprobación de cada despliegue. El propietario de la suscripción también puede darse cualquier permiso.
+`aplicar` solo puede asignar roles dentro de `rg-licitaciones`, donde no hay datos: no puede darse acceso a las dos cuentas. Sí puede cambiar el programa que usa la identidad `carga`, que lee `bruto`. Lo que lo frena es la aprobación de cada despliegue. El propietario de la suscripción puede darse cualquier permiso.
 
-Los dos Storage Account tienen desactivadas las claves compartidas y el acceso anónimo.
+Los tres Storage Account tienen desactivadas las claves compartidas y el acceso anónimo.
 
 ## En GitHub
 

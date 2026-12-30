@@ -1,5 +1,5 @@
-# Lo que tiene que existir antes que el resto y no se destruye con él: grupo de recursos,
-# presupuesto, estado remoto e identidades de GitHub. Se aplica una vez, a mano, con `az login`.
+# Lo que tiene que existir antes que el resto y no se destruye con él: grupos de recursos,
+# presupuesto, estado remoto, identidades y, en almacen.tf, los datos. Se aplica una vez, a mano, con `az login`.
 terraform {
   required_version = "~> 1.17"
   required_providers {
@@ -52,7 +52,7 @@ locals {
   lista_roles = join(", ", values(local.roles_asignables))
 }
 
-# Lo que permanece: estado de Terraform, identidades de GitHub y presupuestos.
+# Lo que permanece: estado de Terraform, identidades y presupuestos.
 resource "azurerm_resource_group" "base" {
   name     = "rg-${var.nombre}-base"
   location = var.region
@@ -66,7 +66,7 @@ resource "azurerm_resource_group" "plataforma" {
   tags     = local.etiquetas
 }
 
-# Un aviso de gasto por correo para cada grupo de recursos.
+# Un aviso de gasto por correo para el grupo base y otro para el de la plataforma. El de los datos no tiene.
 resource "azurerm_consumption_budget_resource_group" "aviso" {
   for_each          = { base = azurerm_resource_group.base.id, plataforma = azurerm_resource_group.plataforma.id }
   name              = "presupuesto-${each.key}"
@@ -192,7 +192,7 @@ resource "azurerm_role_assignment" "plan_comparador" {
 
 # Permite consultar las claves de los servicios.
 # Para comparar lo que hay con el código, Terraform las necesita y Reader no lo permite.
-# El almacén tiene las claves desactivadas y las aplicaciones no guardan secretos. La de Log Analytics sí
+# La consulta de claves de Storage sobra desde que los datos no están en este grupo. Las aplicaciones no guardan secretos. La de Log Analytics sí
 # sirve, y además queda en el estado: quien controle main podría enviar registros falsos y callar la alerta.
 resource "azurerm_role_definition" "comparador" {
   name        = "Comparador de Terraform (${var.nombre})"
@@ -235,7 +235,7 @@ resource "azurerm_role_assignment" "aplicar_estado" {
   principal_type       = "ServicePrincipal"
 }
 
-# Aplicar puede dar permisos sobre los datos, y ningún otro.
+# Aplicar puede asignar dos roles de blobs dentro de la plataforma, donde no hay datos, y ningún otro.
 resource "azurerm_role_assignment" "aplicar_permisos" {
   scope                = azurerm_resource_group.plataforma.id
   role_definition_name = "Role Based Access Control Administrator"

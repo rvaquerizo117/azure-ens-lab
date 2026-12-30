@@ -8,9 +8,9 @@ Queda un problema por resolver: GitHub necesita entrar en tu cuenta de Azure. Lo
 
 ## Coste
 
-Con la plataforma encendida se espera menos de 1 € al mes, casi todo por la alerta (0,46 €). La web se apaga sola cuando no hay visitas y los registros tienen un tope. Es una estimación con los precios de West Europe de diciembre de 2026.
+Con la plataforma encendida y pocas visitas se esperan unos 0,5 € al mes: 0,46 € de la alerta y menos de 0,10 € de los tres Storage Account. La web se apaga sola cuando no hay visitas y los registros tienen un tope. Si las visitas la mantienen encendida todo el mes, son unos 20 €. Es una estimación con los precios de West Europe de diciembre de 2026.
 
-El presupuesto avisa por correo cuando un grupo de recursos se acerca a 5 € y cuando llega; hay dos grupos y se cuentan por separado. **No detiene nada:** para dejar de gastar hay que destruir la plataforma.
+El presupuesto avisa por correo cuando un grupo de recursos se acerca a 5 € y cuando llega. Hay uno para la plataforma y otro para el grupo base; el grupo de los datos no tiene. **No detiene nada:** para dejar de gastar hay que destruir la plataforma.
 
 ## Qué necesitas
 
@@ -90,7 +90,9 @@ gh api -X POST "repos/$REPO/environments/azure/deployment-branch-policies" -f na
 
 ## 4. Preparar Azure
 
-Aquí se crea lo que tiene que existir antes que la plataforma: dos grupos de recursos, el presupuesto, un Storage Account donde Terraform apunta lo que ha creado y las dos identidades que usará GitHub. Una calcula los cambios y no puede aplicarlos. La otra los aplica, y únicamente después de tu aprobación.
+Aquí se crea lo que tiene que existir antes que la plataforma: tres grupos de recursos, los presupuestos, un Storage Account donde Terraform apunta lo que ha creado y las dos identidades que usará GitHub. Una calcula los cambios y no puede aplicarlos. La otra los aplica, y únicamente después de tu aprobación.
+
+También se crean aquí los dos Storage Account de los datos y las identidades de los dos programas. Así, GitHub despliega la plataforma sin tener ningún rol sobre las cuentas de datos.
 
 1. Inicia sesión. La orden te da un código para escribir en el navegador:
 
@@ -132,7 +134,7 @@ Aquí se crea lo que tiene que existir antes que la plataforma: dos grupos de re
 
 ## 5. Pasar los datos a GitHub
 
-GitHub ya puede entrar, pero no sabe a qué cuenta ir. La primera orden le pasa los identificadores de Azure sin mostrarlos en pantalla. No son contraseñas; van como secretos para que no aparezcan en los registros, que son públicos.
+GitHub ya puede entrar, pero no sabe a qué cuenta ir. La primera orden le pasa los identificadores de Azure y las direcciones de los datos sin mostrarlos en pantalla. No son contraseñas; van como secretos para que no aparezcan en los registros, que son públicos.
 
 ```bash
 infra/consola.sh terraform output -json secretos_de_github \
@@ -140,7 +142,7 @@ infra/consola.sh terraform output -json secretos_de_github \
 gh secret set CORREO_AVISOS --repo "$REPO" --body "$CORREO"
 ```
 
-Comprueba con `gh secret list --repo "$REPO"` que hay siete.
+Comprueba con `gh secret list --repo "$REPO"` que hay trece.
 
 ## 6. Crear la plataforma
 
@@ -172,7 +174,25 @@ Comprueba con `gh secret list --repo "$REPO"` que hay siete.
      --query properties.configuration.ingress.fqdn --output tsv
    ```
 
-Para destruirla, repite el primer paso con `accion=destruir` y aprueba.
+Para destruirla, repite el primer paso con `accion=destruir` y aprueba. Los datos descargados se quedan.
+
+Si la vuelves a crear tras una parada larga, la descarga puede fallar con el mensaje «quedan páginas por cargar», y fallará cada día. Continúa desde la última completa y lee 30 páginas como máximo. Para arreglarlo, sube `max_paginas` en [variables.tf](../infra/plataforma/variables.tf) y despliega, o borra los datos y empieza desde cero.
+
+## Borrar los datos
+
+La orden borra las dos cuentas de datos y las crea vacías, con los mismos nombres, contenedores y permisos. No toca la cuenta donde Terraform guarda su estado.
+
+**Da por perdido lo borrado.** Antes de escribir `yes`, lee la lista. Terraform debe reemplazar las dos cuentas `datos`, los tres contenedores `capa`, los cuatro permisos `datos` y la regla `caducidad`. Si aparece `azurerm_storage_account.estado`, responde `no`.
+
+```bash
+infra/consola.sh terraform apply \
+  -replace='azurerm_storage_account.datos["privada"]' \
+  -replace='azurerm_storage_account.datos["publicada"]'
+```
+
+Si la orden falla a medias, ejecuta `infra/consola.sh terraform apply`, sin `-replace`, para crear lo que falte. Si una cuenta no llegó a borrarse, conserva sus datos: repite entonces la orden completa.
+
+Los permisos nuevos pueden tardar hasta diez minutos en funcionar. Después, lanza otra descarga como en el paso 6: empieza desde cero.
 
 ## Qué comprobar la primera vez
 

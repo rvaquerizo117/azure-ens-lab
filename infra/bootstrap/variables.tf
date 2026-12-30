@@ -62,3 +62,9 @@ variable "region" {
   type    = string
   default = "westeurope"
 }
+
+variable "dias_bruto" {
+  description = "Días que se conservan los expedientes de «bruto». Después, Azure guarda lo borrado 7 días más."
+  type        = number
+  default     = 21
+}
