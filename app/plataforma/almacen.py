@@ -13,11 +13,13 @@ BRUTO, LIMPIO, LISTO = "bruto", "limpio", "listo"
 
 
 @cache
-def _servicio() -> BlobServiceClient:
+def _servicio(contenedor: str) -> BlobServiceClient:
+    """La cuenta donde está ese contenedor. En local, el emulador para todos."""
     if conexion := os.environ.get("ALMACEN_CONEXION"):  # solo el emulador local
         return BlobServiceClient.from_connection_string(conexion)
     credencial = ManagedIdentityCredential(client_id=os.environ["AZURE_CLIENT_ID"])
-    return BlobServiceClient(os.environ["ALMACEN_URL"], credential=credencial)
+    cuenta = "ALMACEN_URL_PUBLICADA" if contenedor == LISTO else "ALMACEN_URL_PRIVADA"
+    return BlobServiceClient(os.environ[cuenta], credential=credencial)
 
 
 def preparar_local() -> None:
@@ -26,18 +28,18 @@ def preparar_local() -> None:
         return
     for nombre in (BRUTO, LIMPIO, LISTO):
         with suppress(ResourceExistsError):
-            _servicio().create_container(nombre)
+            _servicio(nombre).create_container(nombre)
 
 
 def escribir(contenedor: str, nombre: str, datos: bytes) -> None:
     """Guarda un archivo. Si ya existe, lo sustituye."""
-    _servicio().get_blob_client(contenedor, nombre).upload_blob(datos, overwrite=True)
+    _servicio(contenedor).get_blob_client(contenedor, nombre).upload_blob(datos, overwrite=True)
 
 
 def leer(contenedor: str, nombre: str) -> bytes | None:
     """Contenido de un archivo, o None si no existe."""
     try:
-        return _servicio().get_blob_client(contenedor, nombre).download_blob().readall()
+        return _servicio(contenedor).get_blob_client(contenedor, nombre).download_blob().readall()
     except ResourceNotFoundError:
         return None
 
@@ -50,4 +52,4 @@ def leer_json(contenedor: str, nombre: str) -> dict | None:
 
 def listar(contenedor: str) -> list[str]:
     """Nombres de todos los archivos de un contenedor."""
-    return [b.name for b in _servicio().get_container_client(contenedor).list_blobs()]
+    return [b.name for b in _servicio(contenedor).get_container_client(contenedor).list_blobs()]

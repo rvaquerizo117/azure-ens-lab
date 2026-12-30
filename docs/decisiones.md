@@ -16,15 +16,23 @@ El código es público y la imagen no contiene secretos, así que un registro pr
 
 ## Dos bloques de Terraform
 
-`bootstrap` contiene lo que debe sobrevivir: estado, presupuesto e identidades. `plataforma` se crea y se destruye entera. Así, destruir el laboratorio no borra el aviso de gasto ni los permisos para volver a crearlo.
+`bootstrap` contiene lo que debe sobrevivir: estado, presupuestos, identidades y datos. Lo aplica el propietario, a mano. `plataforma` la despliega GitHub, y se crea y se destruye entera. Así, destruir el laboratorio no borra el aviso de gasto ni los permisos para volver a crearlo.
+
+## Dos cuentas para los datos, fuera del despliegue
+
+Los expedientes están en una cuenta de Storage privada, y lo que enseña la web, en otra. La red, las claves y el acceso anónimo se configuran por cuenta: con una sola, no se podría cerrar la red de los expedientes sin cerrar también la de la web. Hoy las dos tienen la misma configuración.
+
+Las crea el propietario desde `bootstrap`, en un grupo de recursos donde GitHub no tiene permisos. Quien controle el despliegue no puede activar las claves de esas cuentas ni borrarlas. Sí puede cambiar el programa de descarga y usar los permisos que tiene, que hoy incluyen leer los expedientes.
+
+A cambio, destruir la plataforma deja los datos, y borrarlos necesita [otra orden](desplegar.md#borrar-los-datos). Tampoco avisa nadie si alguien cambia las cuentas a mano: se ve al volver a ejecutar `terraform plan` en `bootstrap`.
 
 ## Tres capas con distinto dueño
 
-| Capa | Contiene | Carga | Panel |
-|---|---|---|---|
-| `bruto` | Los expedientes, con nombre y DNI inventados donde el ganador puede ser una persona. Es lo que intenta leer el ataque 1. Se borra a los 21 días y Azure guarda lo borrado 7 más | Escribe | Sin acceso |
-| `limpio` | Solo los campos necesarios, sin contactos. El título y el organismo pasan por un filtro de datos personales | Escribe | Sin acceso |
-| `listo` | Lo que se publica | Escribe | Lee |
+| Capa | Cuenta | Contiene | Carga | Panel |
+|---|---|---|---|---|
+| `bruto` | Privada | Los expedientes, con nombre y DNI inventados donde el ganador puede ser una persona. Es lo que intenta leer el ataque 1. Se borra a los 21 días y Azure guarda lo borrado 7 más | Escribe | Sin acceso |
+| `limpio` | Privada | Solo los campos necesarios, sin contactos. El título y el organismo pasan por un filtro de datos personales | Escribe | Sin acceso |
+| `listo` | Publicada | Lo que se publica | Escribe | Lee |
 
 Si alguien tomara el control del panel, solo vería lo que ya es público.
 

@@ -13,5 +13,5 @@
 - Claves, tokens o identificadores de la cuenta y la suscripción de Azure en el código, los registros o las pruebas.
 - Datos reales en las pruebas: los de `app/tests` son inventados.
 - Publicar un dato personal. Ante la duda, no se publica.
-- Dar a la identidad de despliegue permisos fuera de su grupo de recursos, salvo el estado y los planes de Terraform.
+- Dar a la identidad de despliegue permisos fuera de su grupo de recursos, salvo el estado y los planes de Terraform, y poner en un programa las identidades de la carga y del panel.
 - Ejecutar técnicas de ataque sin aprobación o fuera de este laboratorio.

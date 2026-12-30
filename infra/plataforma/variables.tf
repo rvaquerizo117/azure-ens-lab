@@ -3,6 +3,61 @@ variable "grupo" {
   type        = string
 }
 
+# Lo que crea bootstrap. Un secreto que falta en GitHub llega vacío: se rechaza aquí y no al arrancar.
+variable "almacen_url_privada" {
+  description = "Dirección de la cuenta con «bruto» y «limpio»."
+  type        = string
+  validation {
+    condition     = startswith(var.almacen_url_privada, "https://")
+    error_message = "Debe empezar por https://."
+  }
+}
+
+variable "almacen_url_publicada" {
+  description = "Dirección de la cuenta con «listo»."
+  type        = string
+  validation {
+    condition     = startswith(var.almacen_url_publicada, "https://")
+    error_message = "Debe empezar por https://."
+  }
+}
+
+variable "id_carga" {
+  description = "Identidad de la carga, como recurso de Azure."
+  type        = string
+  validation {
+    condition     = startswith(var.id_carga, "/subscriptions/")
+    error_message = "Debe empezar por /subscriptions/."
+  }
+}
+
+variable "client_id_carga" {
+  description = "Identificador con el que la carga pide acceso a los datos."
+  type        = string
+  validation {
+    condition     = can(regex("^[0-9a-f-]{36}$", var.client_id_carga))
+    error_message = "Debe ser un identificador de 36 caracteres."
+  }
+}
+
+variable "id_panel" {
+  description = "Identidad del panel, como recurso de Azure."
+  type        = string
+  validation {
+    condition     = startswith(var.id_panel, "/subscriptions/")
+    error_message = "Debe empezar por /subscriptions/."
+  }
+}
+
+variable "client_id_panel" {
+  description = "Identificador con el que el panel pide acceso a los datos."
+  type        = string
+  validation {
+    condition     = can(regex("^[0-9a-f-]{36}$", var.client_id_panel))
+    error_message = "Debe ser un identificador de 36 caracteres."
+  }
+}
+
 variable "imagen" {
   description = "Imagen por su huella (sha256), para desplegar exactamente la que se ha probado."
   type        = string
@@ -37,10 +92,4 @@ variable "horas_maximas" {
     condition     = var.horas_maximas > 24 && var.horas_maximas < 48
     error_message = "Entre 25 y 47: la carga es diaria y la alerta mira dos días como máximo."
   }
-}
-
-variable "dias_bruto" {
-  description = "Días que se conservan los expedientes de «bruto». Después, Azure guarda lo borrado 7 días más."
-  type        = number
-  default     = 21
 }

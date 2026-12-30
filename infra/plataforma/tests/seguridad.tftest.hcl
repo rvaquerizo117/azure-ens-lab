@@ -6,46 +6,64 @@ mock_provider "azurerm" {
 }
 
 variables {
-  grupo         = "rg-prueba"
-  correo_avisos = "avisos@example.org"
-  imagen        = "ghcr.io/ejemplo/app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  grupo                 = "rg-prueba"
+  almacen_url_privada   = "https://privada.example.org/"
+  almacen_url_publicada = "https://publicada.example.org/"
+  id_carga              = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-licitaciones-base/providers/Microsoft.ManagedIdentity/userAssignedIdentities/carga"
+  client_id_carga       = "00000000-0000-0000-0000-000000000011"
+  id_panel              = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-licitaciones-base/providers/Microsoft.ManagedIdentity/userAssignedIdentities/panel"
+  client_id_panel       = "00000000-0000-0000-0000-000000000012"
+  correo_avisos         = "avisos@example.org"
+  imagen                = "ghcr.io/ejemplo/app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 }
 
-run "almacen_sin_claves_ni_acceso_anonimo" {
+run "el_panel_no_conoce_la_cuenta_privada" {
   command = plan
   assert {
-    condition     = !azurerm_storage_account.datos.shared_access_key_enabled
-    error_message = "El almacén no puede aceptar claves compartidas."
+    condition = { for e in azurerm_container_app.panel.template[0].container[0].env : e.name => e.value } == {
+      ALMACEN_URL_PUBLICADA = var.almacen_url_publicada
+      AZURE_CLIENT_ID       = var.client_id_panel
+      HORAS_MAXIMAS         = "26"
+    }
+    error_message = "El panel solo recibe la dirección de la cuenta publicada."
   }
   assert {
-    condition     = !azurerm_storage_account.datos.allow_nested_items_to_be_public
-    error_message = "Ningún contenedor puede ser público."
-  }
-  assert {
-    condition     = azurerm_storage_account.datos.min_tls_version == "TLS1_2"
-    error_message = "TLS 1.2 como mínimo."
+    condition     = azurerm_container_app.panel.identity[0].identity_ids == toset([var.id_panel])
+    error_message = "El panel usa su identidad, y ninguna más."
   }
 }
 
-run "el_panel_solo_lee_lo_publicable" {
+run "la_carga_recibe_las_dos_cuentas_y_su_identidad" {
   command = plan
   assert {
-    condition     = [for p in local.permisos : "${p.contenedor}:${p.rol}" if p.identidad == "panel"] == ["listo:Storage Blob Data Reader"]
-    error_message = "El panel solo puede leer «listo»."
+    condition = { for e in azurerm_container_app_job.carga.template[0].container[0].env : e.name => e.value } == {
+      ALMACEN_URL_PRIVADA   = var.almacen_url_privada
+      ALMACEN_URL_PUBLICADA = var.almacen_url_publicada
+      AZURE_CLIENT_ID       = var.client_id_carga
+      HORAS_MAXIMAS         = "26"
+      MAX_PAGINAS           = "30"
+    }
+    error_message = "La carga necesita las dos direcciones y su propia identidad."
+  }
+  assert {
+    condition     = azurerm_container_app_job.carga.identity[0].identity_ids == toset([var.id_carga])
+    error_message = "La carga usa su identidad, y ninguna más."
   }
 }
 
-run "los_datos_personales_caducan" {
+run "rechaza_un_secreto_que_falta" {
   command = plan
-  assert {
-    # Lo borrado se puede recuperar durante unos días: cuentan los dos plazos. Los 2 que faltan
-    # hasta 30 son margen, porque Azure no borra en el momento exacto.
-    condition = (
-      one(azurerm_storage_management_policy.caducidad.rule[0].actions[0].base_blob).delete_after_days_since_creation_greater_than
-      + one(azurerm_storage_account.datos.blob_properties[0].delete_retention_policy).days
-    ) <= 28
-    error_message = "«bruto» no puede ser recuperable más de 30 días."
+  variables {
+    almacen_url_privada   = ""
+    almacen_url_publicada = ""
+    id_carga              = ""
+    client_id_carga       = ""
+    id_panel              = ""
+    client_id_panel       = ""
   }
+  expect_failures = [
+    var.almacen_url_privada, var.almacen_url_publicada, var.id_carga, var.client_id_carga, var.id_panel, var.client_id_panel,
+  ]
 }
 
 run "el_panel_exige_https_y_escala_a_cero" {

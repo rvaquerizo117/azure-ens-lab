@@ -1,7 +1,7 @@
 locals {
   entorno_comun = {
-    ALMACEN_URL   = azurerm_storage_account.datos.primary_blob_endpoint
-    HORAS_MAXIMAS = tostring(var.horas_maximas)
+    ALMACEN_URL_PUBLICADA = var.almacen_url_publicada
+    HORAS_MAXIMAS         = tostring(var.horas_maximas)
   }
 }
 
@@ -33,7 +33,7 @@ resource "azurerm_container_app_job" "carga" {
 
   identity {
     type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.app["carga"].id]
+    identity_ids = [var.id_carga]
   }
 
   template {
@@ -46,8 +46,9 @@ resource "azurerm_container_app_job" "carga" {
 
       dynamic "env" {
         for_each = merge(local.entorno_comun, {
-          AZURE_CLIENT_ID = azurerm_user_assigned_identity.app["carga"].client_id
-          MAX_PAGINAS     = tostring(var.max_paginas)
+          ALMACEN_URL_PRIVADA = var.almacen_url_privada
+          AZURE_CLIENT_ID     = var.client_id_carga
+          MAX_PAGINAS         = tostring(var.max_paginas)
         })
         content {
           name  = env.key
@@ -56,8 +57,6 @@ resource "azurerm_container_app_job" "carga" {
       }
     }
   }
-
-  depends_on = [azurerm_role_assignment.datos]
 }
 
 # La web pública, solo por HTTPS.
@@ -70,7 +69,7 @@ resource "azurerm_container_app" "panel" {
 
   identity {
     type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.app["panel"].id]
+    identity_ids = [var.id_panel]
   }
 
   ingress {
@@ -96,7 +95,7 @@ resource "azurerm_container_app" "panel" {
 
       dynamic "env" {
         for_each = merge(local.entorno_comun, {
-          AZURE_CLIENT_ID = azurerm_user_assigned_identity.app["panel"].client_id
+          AZURE_CLIENT_ID = var.client_id_panel
         })
         content {
           name  = env.key
@@ -116,6 +115,4 @@ resource "azurerm_container_app" "panel" {
       }
     }
   }
-
-  depends_on = [azurerm_role_assignment.datos]
 }

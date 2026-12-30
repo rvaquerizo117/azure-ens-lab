@@ -25,6 +25,12 @@ env:
   TF_INPUT: "false"
   TF_VAR_grupo: ${{ secrets.TF_GRUPO }}
   TF_VAR_correo_avisos: ${{ secrets.CORREO_AVISOS }}
+  TF_VAR_almacen_url_privada: ${{ secrets.ALMACEN_URL_PRIVADA }}
+  TF_VAR_almacen_url_publicada: ${{ secrets.ALMACEN_URL_PUBLICADA }}
+  TF_VAR_id_carga: ${{ secrets.ID_CARGA }}
+  TF_VAR_client_id_carga: ${{ secrets.CLIENT_ID_CARGA }}
+  TF_VAR_id_panel: ${{ secrets.ID_PANEL }}
+  TF_VAR_client_id_panel: ${{ secrets.CLIENT_ID_PANEL }}
   PLAN: ${{ github.run_id }}.tfplan # sin el número de intento: reintentar solo «aplicar» debe encontrarlo
 
 jobs:
