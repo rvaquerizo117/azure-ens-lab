@@ -79,7 +79,7 @@ Se crea a mano desde [infra/bootstrap/almacen.tf](../infra/bootstrap/almacen.tf)
 |---|---|
 | Storage Account `stlicitaprivada…` | Guarda dos contenedores: `bruto`, los expedientes, con [personas inventadas](decisiones.md#personas-inventadas-en-lugar-de-reales); y `limpio`, solo los campos necesarios, tras pasar por un [filtro de datos personales](decisiones.md#un-filtro-de-datos-personales-con-reglas-fijas). `limpio` no caduca |
 | Storage Account `stlicitapublicada…` | Guarda `listo`, lo que publica la web. No caduca |
-| Regla de borrado | Borra lo que hay en `bruto` a los 21 días. Se puede recuperar 7 más |
+| Regla de borrado | Borra los archivos de `bruto` y sus copias instantáneas a los 21 días de crearse. Se pueden recuperar 7 más. Hay [formas de evitarlo](decisiones.md#dos-cuentas-para-los-datos-fuera-del-despliegue) |
 
 ### `rg-licitaciones-base`: lo que permanece
 
