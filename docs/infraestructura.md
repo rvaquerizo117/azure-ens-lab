@@ -98,12 +98,14 @@ El grupo `rg-licitaciones` y su presupuesto también se crean aquí, así que pe
 
 | Identidad | Permiso |
 |---|---|
-| `carga` | Leer y escribir en `bruto`, `limpio` y `listo` |
-| `panel` | Leer `listo` |
-| GitHub, `plan` | Leer la plataforma y el estado, consultar las claves de los servicios, que Terraform necesita para comparar, y guardar el plan. La de claves de Storage sobra, porque en este grupo ya no hay cuentas; la de Log Analytics sí sirve para enviarle registros. Esas consultas están en un rol propio, `Comparador de Terraform (licitaciones)` |
-| GitHub, `aplicar` | Cambiar los recursos de `rg-licitaciones` y asignar o quitar solo dos roles, de lectura y de escritura de datos. También puede poner las identidades `carga` y `panel` en un programa, con el rol Managed Identity Operator. Exige que una persona lo apruebe en GitHub |
+| `carga` | Leer, crear y sobrescribir archivos en `bruto`, `limpio` y `listo`. No puede borrar archivos ni contenedores |
+| `panel` | Leer los archivos de `listo` |
+| GitHub, `plan` | Leer la plataforma y el estado, consultar las claves de los servicios, que Terraform necesita para comparar, y guardar el plan. La clave de Log Analytics sirve también para enviarle registros. Esas consultas están en un rol propio, `Comparador de Terraform (licitaciones)` |
+| GitHub, `aplicar` | Cambiar los recursos de `rg-licitaciones`, sin dar permisos. Leer el plan y actualizar el estado. También puede poner las identidades `carga` y `panel` en un programa, con el rol Managed Identity Operator. Exige que una persona lo apruebe en GitHub |
 
-`aplicar` solo puede asignar roles dentro de `rg-licitaciones`, donde no hay datos: no puede darse acceso a las dos cuentas. Sí puede cambiar el programa que usa la identidad `carga`, que lee `bruto`. Lo que lo frena es la aprobación de cada despliegue. El propietario de la suscripción puede darse cualquier permiso.
+Los permisos de `carga` y `panel` salen de dos roles propios, definidos en [almacen.tf](../infra/bootstrap/almacen.tf): `Datos: leer archivos (licitaciones)` y `Datos: escribir archivos (licitaciones)`. Si `carga` sobrescribe un archivo, el contenido anterior se puede recuperar durante 7 días. El motivo de usar roles propios y los límites de esa recuperación están en [decisiones.md](decisiones.md#dos-cuentas-para-los-datos-fuera-del-despliegue).
+
+`aplicar` no puede asignar roles: ni se da acceso a las dos cuentas ni se lo da a otra identidad. Sí puede cambiar el programa que usa la identidad `carga`, que tiene permiso para leer `bruto`. Lo que lo frena es la aprobación de cada despliegue. El propietario de la suscripción puede darse cualquier permiso.
 
 Los tres Storage Account tienen desactivadas las claves compartidas y el acceso anónimo.
 

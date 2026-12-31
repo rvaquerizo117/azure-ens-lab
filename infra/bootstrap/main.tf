@@ -42,14 +42,6 @@ locals {
     split("/", var.repositorio)[0], var.propietario_id,
     split("/", var.repositorio)[1], var.repositorio_id,
   )
-
-  # Los únicos roles que GitHub puede asignar. Sin este límite, quien controlara el despliegue
-  # podría darse a sí mismo el rol de propietario.
-  roles_asignables = {
-    datos_colaborador = "ba92f5b4-2d11-453d-a403-e96b0029c9fe" # Storage Blob Data Contributor
-    datos_lector      = "2a2b9908-6ea1-4ae2-8e65-a410df84e7d1" # Storage Blob Data Reader
-  }
-  lista_roles = join(", ", values(local.roles_asignables))
 }
 
 # Lo que permanece: estado de Terraform, identidades y presupuestos.
@@ -192,8 +184,8 @@ resource "azurerm_role_assignment" "plan_comparador" {
 
 # Permite consultar las claves de los servicios.
 # Para comparar lo que hay con el código, Terraform las necesita y Reader no lo permite.
-# La consulta de claves de Storage sobra desde que los datos no están en este grupo. Las aplicaciones no guardan secretos. La de Log Analytics sí
-# sirve, y además queda en el estado: quien controle main podría enviar registros falsos y callar la alerta.
+# Las aplicaciones no guardan secretos. La clave de Log Analytics sí sirve, y además queda en el estado:
+# quien controle main podría enviar registros falsos y callar la alerta.
 resource "azurerm_role_definition" "comparador" {
   name        = "Comparador de Terraform (${var.nombre})"
   scope       = azurerm_resource_group.plataforma.id
@@ -203,7 +195,6 @@ resource "azurerm_role_definition" "comparador" {
       "Microsoft.App/containerApps/listSecrets/action",
       "Microsoft.App/jobs/listSecrets/action",
       "Microsoft.OperationalInsights/workspaces/sharedKeys/action",
-      "Microsoft.Storage/storageAccounts/listKeys/action",
     ]
   }
   assignable_scopes = [azurerm_resource_group.plataforma.id]
@@ -218,7 +209,7 @@ resource "azurerm_role_assignment" "plan_estado" {
   principal_type       = "ServicePrincipal"
 }
 
-# Aplicar puede crear, cambiar y borrar los recursos de la plataforma.
+# Aplicar puede crear, cambiar y borrar los recursos de la plataforma. No puede dar permisos: Contributor no lo incluye.
 resource "azurerm_role_assignment" "aplicar_recursos" {
   scope                = azurerm_resource_group.plataforma.id
   role_definition_name = "Contributor"
@@ -233,35 +224,4 @@ resource "azurerm_role_assignment" "aplicar_estado" {
   role_definition_name = "Storage Blob Data Contributor"
   principal_id         = azurerm_user_assigned_identity.github["aplicar"].principal_id
   principal_type       = "ServicePrincipal"
-}
-
-# Aplicar puede asignar dos roles de blobs dentro de la plataforma, donde no hay datos, y ningún otro.
-resource "azurerm_role_assignment" "aplicar_permisos" {
-  scope                = azurerm_resource_group.plataforma.id
-  role_definition_name = "Role Based Access Control Administrator"
-  principal_id         = azurerm_user_assigned_identity.github["aplicar"].principal_id
-  principal_type       = "ServicePrincipal"
-  description          = "Solo puede asignar o quitar lectura y escritura de blobs a identidades de servicio."
-  condition_version    = "2.0"
-  condition            = <<-EOT
-    (
-      (!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'}))
-      OR
-      (
-        @Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {${local.lista_roles}}
-        AND
-        @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}
-      )
-    )
-    AND
-    (
-      (!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'}))
-      OR
-      (
-        @Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {${local.lista_roles}}
-        AND
-        @Resource[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}
-      )
-    )
-  EOT
 }
