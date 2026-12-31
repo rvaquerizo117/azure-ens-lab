@@ -26,6 +26,14 @@ Las crea el propietario desde `bootstrap`, en un grupo de recursos donde GitHub 
 
 La carga y el panel usan dos roles propios: uno lee archivos y el otro los crea y los sobrescribe. El rol de Microsoft que escribe también borra archivos y contenedores. Con los propios, la carga no puede borrar, pero sí sobrescribir un archivo. Azure conserva 7 días el contenido sobrescrito, porque estas cuentas tienen [eliminación temporal](https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-blob-overview) y no usan el espacio de nombres jerárquico. Para recuperarlo, el propietario tiene que asignarse antes un rol de datos sobre la cuenta. Hay una excepción: si un archivo ya se había borrado, crear otro con el mismo nombre y de otro tipo de blob elimina la copia recuperable.
 
+El borrado automático de `bruto` incluye las copias instantáneas, porque Azure [no borra un archivo mientras tenga alguna](https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-policy-structure) y a la carga le basta su permiso de escribir para crearlas. Quien controle la carga todavía puede evitarlo:
+
+- **Con copias nuevas.** Alargan el plazo mientras siga dentro. Cuando pierda el acceso, la última se borra a los 21 días y después se borra el archivo.
+- **Con un bloqueo sin vencimiento.** La regla [no puede borrar un archivo bloqueado](https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-policy-monitor), y el bloqueo sigue aunque quien lo puso pierda el acceso.
+- **Con blobs de páginas.** Azure no los borra con estas reglas.
+
+En los dos últimos casos, el propietario tendría que asignarse un rol de datos y quitar el bloqueo o borrar el archivo a mano.
+
 A cambio, destruir la plataforma deja los datos, y borrarlos necesita [otra orden](desplegar.md#borrar-los-datos). Tampoco avisa nadie si alguien cambia las cuentas a mano: se ve al volver a ejecutar `terraform plan` en `bootstrap`.
 
 ## Tres capas con distinto dueño

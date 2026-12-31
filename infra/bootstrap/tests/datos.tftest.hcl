@@ -182,8 +182,13 @@ run "los_expedientes_caducan" {
     condition = (
       basename(azurerm_storage_management_policy.caducidad.storage_account_id) == "privada"
       && one(azurerm_storage_management_policy.caducidad.rule[0].filters).prefix_match == toset(["bruto/"])
+      && azurerm_storage_management_policy.caducidad.rule[0].enabled
     )
-    error_message = "El borrado tiene que estar en la cuenta privada y mirar «bruto»."
+    error_message = "El borrado tiene que estar encendido, en la cuenta privada, y mirar «bruto»."
+  }
+  assert {
+    condition     = one(azurerm_storage_management_policy.caducidad.rule[0].filters).blob_types == toset(["blockBlob", "appendBlob"])
+    error_message = "El borrado tiene que incluir los blobs de anexión: si no, un archivo de ese tipo no caduca."
   }
   assert {
     # Lo borrado se puede recuperar durante unos días: cuentan los dos plazos. Los 2 que faltan
@@ -193,6 +198,15 @@ run "los_expedientes_caducan" {
       + one(azurerm_storage_account.datos["privada"].blob_properties[0].delete_retention_policy).days
     ) <= 28
     error_message = "«bruto» no puede ser recuperable más de 30 días."
+  }
+  assert {
+    # Azure no borra un archivo mientras tenga copias instantáneas. Sin ellas en la regla, o sin plazo, falla.
+    condition = try(
+      one(azurerm_storage_management_policy.caducidad.rule[0].actions[0].snapshot).delete_after_days_since_creation_greater_than
+      + one(azurerm_storage_account.datos["privada"].blob_properties[0].delete_retention_policy).days <= 28,
+      false
+    )
+    error_message = "Las copias instantáneas de «bruto» tienen que borrarse, y no ser recuperables más de 30 días."
   }
 }
 

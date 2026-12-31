@@ -60,10 +60,12 @@ resource "azurerm_storage_management_policy" "caducidad" {
     enabled = true
     filters {
       prefix_match = ["bruto/"]
-      blob_types   = ["blockBlob"]
+      blob_types   = ["blockBlob", "appendBlob"]
     }
     actions {
       base_blob { delete_after_days_since_creation_greater_than = var.dias_bruto }
+      # Azure no borra un archivo mientras tenga copias instantáneas, y la carga puede crearlas.
+      snapshot { delete_after_days_since_creation_greater_than = var.dias_bruto }
     }
   }
 }
