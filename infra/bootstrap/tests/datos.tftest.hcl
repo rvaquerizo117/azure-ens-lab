@@ -235,7 +235,6 @@ run "lista_completa_de_permisos" {
       "aplicar rg-licitaciones-base/planes Storage Blob Data Contributor",
       "aplicar rg-licitaciones-base/carga Managed Identity Operator",
       "aplicar rg-licitaciones-base/panel Managed Identity Operator",
-      "carga rg-licitaciones-datos/bruto leer",
       "carga rg-licitaciones-datos/bruto escribir",
       "carga rg-licitaciones-datos/limpio leer",
       "carga rg-licitaciones-datos/limpio escribir",

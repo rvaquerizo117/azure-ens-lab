@@ -161,5 +161,5 @@ def test_la_portada_y_la_pagina_archivada_de_la_misma_fecha_no_chocan(blobs, ori
     origen[archivada] = feed(entrada(2), fecha=fecha)
     carga.cargar()
 
-    assert len(almacen.listar(almacen.BRUTO)) == 2
+    assert len([n for c, n in blobs if c == almacen.BRUTO]) == 2
     assert leer(blobs, "panel.json")["resumen"]["total"] == 2

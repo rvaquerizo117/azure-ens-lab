@@ -4,9 +4,8 @@ locals {
   # En qué cuenta va cada contenedor. La red, las claves y el acceso anónimo se configuran por cuenta.
   capas = { bruto = "privada", limpio = "privada", listo = "publicada" }
 
-  # Quién puede hacer qué con cada contenedor. El panel no ve ni «bruto» ni «limpio».
+  # Quién puede hacer qué con cada contenedor. Ningún programa lee «bruto»: la carga solo escribe ahí. El panel solo lee «listo».
   permisos_datos = {
-    carga-leer-bruto      = { identidad = "carga", contenedor = "bruto", rol = "leer" }
     carga-escribir-bruto  = { identidad = "carga", contenedor = "bruto", rol = "escribir" }
     carga-leer-limpio     = { identidad = "carga", contenedor = "limpio", rol = "leer" }
     carga-escribir-limpio = { identidad = "carga", contenedor = "limpio", rol = "escribir" }
