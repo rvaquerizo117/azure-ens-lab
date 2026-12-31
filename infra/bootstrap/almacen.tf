@@ -6,10 +6,13 @@ locals {
 
   # Quién puede hacer qué con cada contenedor. El panel no ve ni «bruto» ni «limpio».
   permisos_datos = {
-    carga-bruto  = { identidad = "carga", contenedor = "bruto", rol = "Storage Blob Data Contributor" }
-    carga-limpio = { identidad = "carga", contenedor = "limpio", rol = "Storage Blob Data Contributor" }
-    carga-listo  = { identidad = "carga", contenedor = "listo", rol = "Storage Blob Data Contributor" }
-    panel-listo  = { identidad = "panel", contenedor = "listo", rol = "Storage Blob Data Reader" }
+    carga-leer-bruto      = { identidad = "carga", contenedor = "bruto", rol = "leer" }
+    carga-escribir-bruto  = { identidad = "carga", contenedor = "bruto", rol = "escribir" }
+    carga-leer-limpio     = { identidad = "carga", contenedor = "limpio", rol = "leer" }
+    carga-escribir-limpio = { identidad = "carga", contenedor = "limpio", rol = "escribir" }
+    carga-leer-listo      = { identidad = "carga", contenedor = "listo", rol = "leer" }
+    carga-escribir-listo  = { identidad = "carga", contenedor = "listo", rol = "escribir" }
+    panel-leer-listo      = { identidad = "panel", contenedor = "listo", rol = "leer" }
   }
 }
 
@@ -76,13 +79,29 @@ resource "azurerm_user_assigned_identity" "app" {
   tags                = local.etiquetas
 }
 
+# Dos roles propios, porque el de Microsoft que escribe también borra archivos y contenedores enteros.
+# Escribir incluye sobrescribir: lo anterior se recupera durante los días de delete_retention_policy.
+resource "azurerm_role_definition" "datos" {
+  for_each = {
+    leer     = { accion = "read", que = "Leer y listar archivos" }
+    escribir = { accion = "write", que = "Crear y sobrescribir archivos, sin leerlos ni borrarlos" }
+  }
+  name        = "Datos: ${each.key} archivos (${var.nombre})"
+  scope       = azurerm_resource_group.datos.id
+  description = "${each.value.que}."
+  permissions {
+    data_actions = ["Microsoft.Storage/storageAccounts/blobServices/containers/blobs/${each.value.accion}"]
+  }
+  assignable_scopes = [azurerm_resource_group.datos.id]
+}
+
 # Cada programa entra solo en los contenedores que necesita.
 resource "azurerm_role_assignment" "datos" {
-  for_each             = local.permisos_datos
-  scope                = azurerm_storage_container.capa[each.value.contenedor].id
-  role_definition_name = each.value.rol
-  principal_id         = azurerm_user_assigned_identity.app[each.value.identidad].principal_id
-  principal_type       = "ServicePrincipal"
+  for_each           = local.permisos_datos
+  scope              = azurerm_storage_container.capa[each.value.contenedor].id
+  role_definition_id = azurerm_role_definition.datos[each.value.rol].role_definition_resource_id
+  principal_id       = azurerm_user_assigned_identity.app[each.value.identidad].principal_id
+  principal_type     = "ServicePrincipal"
 }
 
 # Aplicar puede poner estas identidades en un programa, pero no cambiarlas ni añadirles credenciales.

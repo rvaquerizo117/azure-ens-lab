@@ -46,7 +46,7 @@ Para quitar los contenedores y los datos: `docker compose --profile tareas down 
 
 - **GitHub no guarda ninguna clave de Azure.** Entra con identidad federada. [infra/bootstrap](infra/bootstrap/main.tf)
 - **Los expedientes y lo publicado están en cuentas distintas.** Ninguna admite claves compartidas, y la identidad que despliega no tiene permisos sobre ellas. [almacen.tf](infra/bootstrap/almacen.tf)
-- **La identidad que despliega no puede hacerse propietaria.** Solo puede asignar dos roles, a identidades de servicio y dentro de su grupo de recursos, donde no hay datos. [infra/bootstrap](infra/bootstrap/main.tf)
+- **La identidad que despliega no puede dar permisos.** Los crea el propietario, a mano. Esa identidad sí puede cambiar el programa de descarga, que tiene acceso a los expedientes. [infra/bootstrap](infra/bootstrap/main.tf)
 - **Se aplica el plan que se aprobó.** Antes se comprueba que su hash es el mismo. [desplegar.yml](.github/workflows/desplegar.yml). La aprobación se activa una vez en GitHub, en el [paso 3 de la guía](docs/desplegar.md).
 - **Datos personales.** La fuente publica el DNI de los autónomos. Un adjudicatario solo se muestra si su NIF es de una entidad, y un filtro de reglas fijas retira de los títulos los DNI, correos y teléfonos. [extraer.py](app/plataforma/extraer.py), [privacidad.py](app/plataforma/privacidad.py)
 - **Los fallos se ven.** Una descarga incompleta cuenta como fallo, y la alerta vigila que la carga ocurra, no solo que falle. [carga.py](app/plataforma/carga.py), [avisos.tf](infra/plataforma/avisos.tf)

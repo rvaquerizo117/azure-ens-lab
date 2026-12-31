@@ -7,9 +7,6 @@ mock_provider "azurerm" {
       object_id = "00000000-0000-0000-0000-000000000002"
     }
   }
-  mock_resource "azurerm_role_definition" {
-    defaults = { role_definition_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-simulado/providers/Microsoft.Authorization/roleDefinitions/00000000-0000-0000-0000-000000000003" }
-  }
 }
 
 override_resource {
@@ -52,7 +49,7 @@ override_resource {
 override_resource {
   target = azurerm_storage_account.estado
   values = {
-    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-licitaciones-datos/providers/Microsoft.Storage/storageAccounts/estado"
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-licitaciones-base/providers/Microsoft.Storage/storageAccounts/cuenta-estado"
   }
 }
 
@@ -80,14 +77,14 @@ override_resource {
 override_resource {
   target = azurerm_storage_container.estado["estado"]
   values = {
-    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-licitaciones-datos/providers/Microsoft.Storage/storageAccounts/estado/blobServices/default/containers/estado"
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-licitaciones-base/providers/Microsoft.Storage/storageAccounts/cuenta-estado/blobServices/default/containers/estado"
   }
 }
 
 override_resource {
   target = azurerm_storage_container.estado["planes"]
   values = {
-    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-licitaciones-datos/providers/Microsoft.Storage/storageAccounts/estado/blobServices/default/containers/planes"
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-licitaciones-base/providers/Microsoft.Storage/storageAccounts/cuenta-estado/blobServices/default/containers/planes"
   }
 }
 
@@ -124,6 +121,27 @@ override_resource {
     id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-licitaciones-base/providers/Microsoft.ManagedIdentity/userAssignedIdentities/aplicar"
     principal_id = "00000000-0000-0000-0000-000000000014"
     client_id    = "00000000-0000-0000-0000-000000000114"
+  }
+}
+
+override_resource {
+  target = azurerm_role_definition.comparador
+  values = {
+    role_definition_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Authorization/roleDefinitions/comparador"
+  }
+}
+
+override_resource {
+  target = azurerm_role_definition.datos["leer"]
+  values = {
+    role_definition_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Authorization/roleDefinitions/leer"
+  }
+}
+
+override_resource {
+  target = azurerm_role_definition.datos["escribir"]
+  values = {
+    role_definition_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Authorization/roleDefinitions/escribir"
   }
 }
 
@@ -178,44 +196,81 @@ run "los_expedientes_caducan" {
   }
 }
 
-# Mira lo que recibe cada asignación, no la lista del código, para que una errata allí se vea aquí.
-run "permisos_sobre_los_datos" {
+# Todos los permisos que da bootstrap, uno por línea: quién, dónde y con qué rol. Mira lo que recibe cada
+# asignación y no la lista del código, para que una errata allí se vea aquí. comprobar.sh falla si falta alguna.
+run "lista_completa_de_permisos" {
   assert {
     condition = toset([
-      for p in azurerm_role_assignment.datos : join(" ", [
-        one([for n, i in azurerm_user_assigned_identity.app : n if i.principal_id == p.principal_id]),
-        element(split("/", p.scope), 8), basename(p.scope), p.role_definition_name,
+      for p in concat(
+        [
+          azurerm_role_assignment.yo,
+          azurerm_role_assignment.plan_lector,
+          azurerm_role_assignment.plan_comparador,
+          azurerm_role_assignment.aplicar_recursos,
+        ],
+        values(azurerm_role_assignment.plan_estado),
+        values(azurerm_role_assignment.aplicar_estado),
+        values(azurerm_role_assignment.aplicar_identidades),
+        values(azurerm_role_assignment.datos),
+        ) : join(" ", [
+          lookup(merge(
+            { (data.azurerm_client_config.actual.object_id) = "propietario" },
+            { for n, i in azurerm_user_assigned_identity.github : i.principal_id => n },
+            { for n, i in azurerm_user_assigned_identity.app : i.principal_id => n },
+          ), p.principal_id, "desconocido"),
+          "${element(split("/", p.scope), 4)}/${basename(p.scope)}",
+          lookup(merge(
+            { (azurerm_role_definition.comparador.role_definition_resource_id) = "comparador" },
+            { for n, r in azurerm_role_definition.datos : r.role_definition_resource_id => n },
+          ), p.role_definition_id, p.role_definition_name),
       ])
       ]) == toset([
-      "carga privada bruto Storage Blob Data Contributor",
-      "carga privada limpio Storage Blob Data Contributor",
-      "carga publicada listo Storage Blob Data Contributor",
-      "panel publicada listo Storage Blob Data Reader",
+      "propietario rg-licitaciones-base/cuenta-estado Storage Blob Data Contributor",
+      "plan rg-licitaciones/rg-licitaciones Reader",
+      "plan rg-licitaciones/rg-licitaciones comparador",
+      "plan rg-licitaciones-base/estado Storage Blob Data Reader",
+      "plan rg-licitaciones-base/planes Storage Blob Data Contributor",
+      "aplicar rg-licitaciones/rg-licitaciones Contributor",
+      "aplicar rg-licitaciones-base/estado Storage Blob Data Contributor",
+      "aplicar rg-licitaciones-base/planes Storage Blob Data Contributor",
+      "aplicar rg-licitaciones-base/carga Managed Identity Operator",
+      "aplicar rg-licitaciones-base/panel Managed Identity Operator",
+      "carga rg-licitaciones-datos/bruto leer",
+      "carga rg-licitaciones-datos/bruto escribir",
+      "carga rg-licitaciones-datos/limpio leer",
+      "carga rg-licitaciones-datos/limpio escribir",
+      "carga rg-licitaciones-datos/listo leer",
+      "carga rg-licitaciones-datos/listo escribir",
+      "panel rg-licitaciones-datos/listo leer",
     ])
-    error_message = "La carga escribe en los tres contenedores y el panel solo lee «listo»."
-  }
-  assert {
-    condition = toset([
-      for p in azurerm_role_assignment.aplicar_identidades : "${p.principal_id} ${basename(p.scope)} ${p.role_definition_name}"
-      ]) == toset([
-      for i in ["carga", "panel"] : "${azurerm_user_assigned_identity.github["aplicar"].principal_id} ${i} Managed Identity Operator"
-    ])
-    error_message = "Aplicar solo puede asignar las dos identidades a un programa."
+    error_message = "Los permisos no son los de esta lista: sobra uno, falta uno o apunta a otro sitio."
   }
 }
 
-run "el_despliegue_no_llega_a_los_datos" {
+# Lo que permite cada rol propio, entero: una acción de más no se vería en la lista de permisos.
+run "acciones_de_los_roles_propios" {
+  assert {
+    condition = toset(flatten([
+      for n, r in merge(azurerm_role_definition.datos, { comparador = azurerm_role_definition.comparador }) : [
+        for p in r.permissions : [for a in flatten([for l in [p.actions, p.data_actions] : l if l != null]) : "${n} ${a}"]
+      ]
+      ])) == toset([
+      "leer Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read",
+      "escribir Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write",
+      "comparador Microsoft.App/containerApps/listSecrets/action",
+      "comparador Microsoft.App/jobs/listSecrets/action",
+      "comparador Microsoft.OperationalInsights/workspaces/sharedKeys/action",
+    ])
+    error_message = "Un rol propio permite algo que no está en esta lista, o le falta una acción."
+  }
+}
+
+run "identidades_fuera_de_la_plataforma" {
   assert {
     condition = alltrue([
-      for p in [
-        azurerm_role_assignment.plan_lector, azurerm_role_assignment.plan_comparador,
-        azurerm_role_assignment.aplicar_recursos, azurerm_role_assignment.aplicar_permisos,
-      ] : basename(p.scope) == "rg-licitaciones"
+      for i in concat(values(azurerm_user_assigned_identity.github), values(azurerm_user_assigned_identity.app)) :
+      i.resource_group_name == "rg-licitaciones-base"
     ])
-    error_message = "Los roles de GitHub solo valen en el grupo de la plataforma."
-  }
-  assert {
-    condition     = alltrue([for i in azurerm_user_assigned_identity.app : i.resource_group_name == "rg-licitaciones-base"])
     error_message = "En el grupo de la plataforma, aplicar podría añadir una credencial a estas identidades y usarlas desde fuera."
   }
 }

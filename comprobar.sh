@@ -53,8 +53,24 @@ assert archivos and ficticias and not validos
 '
 )
 
-# Revisa el formato de Terraform y ejecuta sus pruebas contra un Azure simulado.
+# Falla si un permiso o un rol propio de Terraform no está en su prueba: el Azure simulado no avisa de lo que nadie le pregunta.
+permisos() {
+  local tipo prueba texto nombre mal=0
+  if grep -rnE --include='*.tf*' --exclude-dir=.terraform 'role_(assignment|definition)' infra/plataforma; then
+    echo "la plataforma no puede dar permisos: se dan en infra/bootstrap"; mal=1
+  fi
+  while read -r tipo prueba; do
+    texto=$(sed -n "/^run \"$prueba\"/,/^}/p" infra/bootstrap/tests/datos.tftest.hcl)
+    for nombre in $(grep -rhoE --include='*.tf' --exclude-dir=.terraform "^resource \"[a-z_]*$tipo\" \"[^\"]+\"" infra/bootstrap | tr -d '"' | awk '{print $2 "." $3}'); do
+      grep -qE "\b$nombre\b" <<<"$texto" || { echo "$nombre no está en la prueba $prueba"; mal=1; }
+    done
+  done <<<$'role_assignment lista_completa_de_permisos\nrole_definition acciones_de_los_roles_propios'
+  return $mal
+}
+
+# Revisa los permisos y el formato de Terraform, y ejecuta sus pruebas contra un Azure simulado.
 infra() {
+  permisos
   tf() { docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/infra:/infra" "$TERRAFORM" "$@"; }
   tf fmt -check -recursive /infra
   for modulo in bootstrap plataforma; do
