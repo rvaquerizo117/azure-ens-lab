@@ -57,10 +57,22 @@ def feed(*entradas, fecha="2026-12-20T20:00:00+01:00", siguiente=None):
 
 @pytest.fixture
 def blobs(monkeypatch):
-    """Almacén en memoria."""
+    """Almacén en memoria. Como en Azure, la carga no puede leer ni listar «bruto»."""
     guardado = {}
+
+    def comprobar_permiso(contenedor):
+        assert contenedor != almacen.BRUTO, "la carga no tiene permiso para leer «bruto»"
+
+    def leer(contenedor, nombre):
+        comprobar_permiso(contenedor)
+        return guardado.get((contenedor, nombre))
+
+    def listar(contenedor):
+        comprobar_permiso(contenedor)
+        return [n for (c, n) in guardado if c == contenedor]
+
     monkeypatch.setattr(almacen, "preparar_local", lambda: None)
     monkeypatch.setattr(almacen, "escribir", lambda c, n, d: guardado.__setitem__((c, n), d))
-    monkeypatch.setattr(almacen, "leer", lambda c, n: guardado.get((c, n)))
-    monkeypatch.setattr(almacen, "listar", lambda c: [n for (k, n) in guardado if k == c])
+    monkeypatch.setattr(almacen, "leer", leer)
+    monkeypatch.setattr(almacen, "listar", listar)
     return guardado

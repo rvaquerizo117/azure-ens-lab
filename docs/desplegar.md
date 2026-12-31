@@ -182,7 +182,7 @@ Si la vuelves a crear tras una parada larga, la descarga puede fallar con el men
 
 La orden borra las dos cuentas de datos y las crea vacías, con los mismos nombres, contenedores y permisos. No toca la cuenta donde Terraform guarda su estado.
 
-**Da por perdido lo borrado.** Antes de escribir `yes`, lee la lista. Terraform debe reemplazar las dos cuentas `datos`, los tres contenedores `capa`, los siete permisos `datos` y la regla `caducidad`. Si aparece `azurerm_storage_account.estado`, responde `no`.
+**Da por perdido lo borrado.** Antes de escribir `yes`, lee la lista. Terraform debe reemplazar las dos cuentas `datos`, los tres contenedores `capa`, los seis permisos `datos` y la regla `caducidad`. Si aparece `azurerm_storage_account.estado`, responde `no`.
 
 ```bash
 infra/consola.sh terraform apply \

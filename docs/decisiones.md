@@ -22,7 +22,7 @@ El código es público y la imagen no contiene secretos, así que un registro pr
 
 Los expedientes están en una cuenta de Storage privada, y lo que enseña la web, en otra. La red, las claves y el acceso anónimo se configuran por cuenta: con una sola, no se podría cerrar la red de los expedientes sin cerrar también la de la web. Hoy las dos coinciden en eso: aceptan conexiones desde internet y tienen desactivados las claves y el acceso anónimo. La privada tiene además el borrado automático de `bruto`.
 
-Las crea el propietario desde `bootstrap`, en un grupo de recursos donde GitHub no tiene permisos. Quien controle el despliegue no puede activar las claves de esas cuentas ni borrarlas. Sí puede cambiar el programa de descarga y usar los permisos que tiene, que hoy incluyen leer los expedientes.
+Las crea el propietario desde `bootstrap`, en un grupo de recursos donde GitHub no tiene permisos. Quien controle el despliegue no puede activar las claves de esas cuentas ni borrarlas. Sí puede cambiar el programa de descarga y usar sus permisos. Ese programa escribe los expedientes en `bruto`, pero no puede leerlos. Quien lo cambie podría sobrescribirlos y ver lo que se descargue desde entonces. También podría reconstruirlos a partir de `limpio`: contiene las mismas licitaciones, y el nombre y el DNI inventados se calculan con su identificador y código público.
 
 La carga y el panel usan dos roles propios: uno lee archivos y el otro los crea y los sobrescribe. El rol de Microsoft que escribe también borra archivos y contenedores. Con los propios, la carga no puede borrar, pero sí sobrescribir un archivo. Azure conserva 7 días el contenido sobrescrito, porque estas cuentas tienen [eliminación temporal](https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-blob-overview) y no usan el espacio de nombres jerárquico. Para recuperarlo, el propietario tiene que asignarse antes un rol de datos sobre la cuenta. Hay una excepción: si un archivo ya se había borrado, crear otro con el mismo nombre y de otro tipo de blob elimina la copia recuperable.
 
@@ -32,7 +32,7 @@ A cambio, destruir la plataforma deja los datos, y borrarlos necesita [otra orde
 
 | Capa | Cuenta | Contiene | Carga | Panel |
 |---|---|---|---|---|
-| `bruto` | Privada | Los expedientes, con nombre y DNI inventados donde el ganador puede ser una persona. Es lo que intenta leer el ataque 1. Se borra a los 21 días y Azure guarda lo borrado 7 más | Lee y escribe | Sin acceso |
+| `bruto` | Privada | Los expedientes, con nombre y DNI inventados donde el ganador puede ser una persona. Es lo que intenta leer el ataque 1. Se borra a los 21 días y Azure guarda lo borrado 7 más | Escribe | Sin acceso |
 | `limpio` | Privada | Solo los campos necesarios, sin contactos. El título y el organismo pasan por un filtro de datos personales | Lee y escribe | Sin acceso |
 | `listo` | Publicada | Lo que se publica | Lee y escribe | Lee |
 
